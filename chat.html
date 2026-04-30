@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat - MediConnect Patient</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-logo"><div class="logo-brand"><span class="logo-icon">🏥</span> MediConnect</div><div class="logo-sub">Patient Portal</div></div>
+    <nav class="sidebar-nav">
+      <div class="nav-group-label">Main</div>
+      <a href="dashboard.html" class="nav-link"><span class="nav-icon">🏠</span> Dashboard</a>
+      <a href="doctors.html" class="nav-link"><span class="nav-icon">👨‍⚕️</span> Find Doctors</a>
+      <a href="appointments.html" class="nav-link"><span class="nav-icon">📅</span> Appointments</a>
+      <a href="chat.html" class="nav-link active"><span class="nav-icon">💬</span> Chat</a>
+      <div class="nav-group-label">Health</div>
+      <a href="medical-records.html" class="nav-link"><span class="nav-icon">📁</span> Medical Records</a>
+      <a href="prescriptions.html" class="nav-link"><span class="nav-icon">💊</span> Prescriptions</a>
+      <a href="lab-reports.html" class="nav-link"><span class="nav-icon">🔬</span> Lab Reports</a>
+      <a href="pharmacy.html" class="nav-link"><span class="nav-icon">🏪</span> Pharmacy</a>
+      <div class="nav-group-label">Account</div>
+      <a href="billing.html" class="nav-link"><span class="nav-icon">💳</span> Billing</a>
+      <a href="profile.html" class="nav-link"><span class="nav-icon">👤</span> Profile</a>
+      <a href="notifications.html" class="nav-link"><span class="nav-icon">🔔</span> Notifications</a>
+      <a href="emergency.html" class="nav-link"><span class="nav-icon">🆘</span> Emergency SOS</a>
+    </nav>
+    <div class="sidebar-footer"><div class="sidebar-user" onclick="logout()"><div class="s-avatar" id="sidebar-avatar">P</div><div><div class="s-user-name" id="sidebar-user-name">Patient</div><div class="s-user-role">Sign out -></div></div></div></div>
+  </aside>
+
+  <main class="main-content">
+    <header class="top-bar">
+      <div class="top-bar-title">Patient Doctor Chat</div>
+      <div class="top-bar-actions">
+        <button class="btn btn-secondary btn-sm" onclick="loadMessages()">Refresh</button>
+        <button class="icon-btn" onclick="window.location.href='notifications.html'">🔔</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Conversation</span></div>
+          <div class="card-body" id="chatMessages">
+            <div class="empty-state">
+              <div class="empty-icon">💬</div>
+              <h3>Loading messages...</h3>
+              <p>Please wait while the conversation loads</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card mb-22">
+            <div class="card-header"><span class="card-title">Patient Message</span></div>
+            <div class="card-body">
+              <form id="patientChatForm">
+                <div class="form-group">
+                  <label class="form-label">Message to Doctor</label>
+                  <textarea class="form-control" name="message" id="patient-message" required></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary w-full">Send as Patient</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><span class="card-title">Doctor Reply</span></div>
+            <div class="card-body">
+              <form id="doctorChatForm">
+                <div class="form-group">
+                  <label class="form-label">Reply to Patient</label>
+                  <textarea class="form-control" name="message" id="doctor-message" required></textarea>
+                </div>
+                <button type="submit" class="btn btn-success w-full">Reply as Doctor</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="js/app.js"></script>
+<script>
+  function requireAuth() {}
+  function logout() { auth.clear(); window.location.href = 'index.html'; }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  function messageCard(item) {
+    const isPatient = item.sender === 'patient';
+    const align = isPatient ? 'justify-end' : '';
+    const badge = isPatient ? 'badge-primary' : 'badge-success';
+    const title = isPatient ? 'Patient' : 'Doctor';
+    const time = item.timestamp ? fmtDate(item.timestamp) : '';
+
+    return `
+      <div class="flex ${align}" style="margin-bottom:12px;">
+        <div style="max-width:78%;background:${isPatient ? 'var(--primary-light)' : 'var(--success-light)'};border:1px solid var(--border);border-radius:10px;padding:12px 14px;">
+          <div class="flex justify-between items-center gap-3 mb-2">
+            <span class="badge ${badge}">${title}</span>
+            <span class="text-xs text-muted">${time}</span>
+          </div>
+          <div style="white-space:pre-wrap;">${escapeHtml(item.message)}</div>
+        </div>
+      </div>`;
+  }
+
+  async function loadMessages() {
+    const box = document.getElementById('chatMessages');
+    box.innerHTML = '<div class="empty-state"><div class="empty-icon">⏳</div><h3>Loading messages...</h3></div>';
+    try {
+      const data = await GET('/chat');
+      const messages = Array.isArray(data) ? data : data.messages || [];
+      if (!messages.length) {
+        box.innerHTML = '<div class="empty-state"><div class="empty-icon">💬</div><h3>No messages yet</h3><p>Send the first message to start the chat</p></div>';
+        return;
+      }
+      box.innerHTML = messages.map(messageCard).join('');
+    } catch (err) {
+      box.innerHTML = `<div class="empty-state"><div class="empty-icon">⚠️</div><h3>Failed to load messages</h3><p>${err.message}</p></div>`;
+    }
+  }
+
+  async function submitChat(form, endpoint, successMessage) {
+    const formData = new FormData(form);
+    const message = formData.get('message').trim();
+    const button = form.querySelector('button[type=submit]');
+
+    if (!message) {
+      toast('Message is required', 'error');
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = 'Sending...';
+    try {
+      await POST(endpoint, { message });
+      form.reset();
+      toast(successMessage, 'success');
+      loadMessages();
+    } catch (err) {
+      toast(err.message || 'Message failed', 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = endpoint.includes('doctor') ? 'Reply as Doctor' : 'Send as Patient';
+    }
+  }
+
+  document.getElementById('patientChatForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitChat(event.target, '/chat/patient', 'Patient message sent');
+  });
+
+  document.getElementById('doctorChatForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    submitChat(event.target, '/chat/doctor', 'Doctor reply sent');
+  });
+
+  loadMessages();
+</script>
+</body>
+</html>

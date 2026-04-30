@@ -385,6 +385,44 @@ async function demoApi(method, endpoint, body = null) {
     };
   }
 
+  if (path === '/contact' && method === 'POST') {
+    return {
+      message: 'Message submitted successfully',
+      message_id: Date.now()
+    };
+  }
+
+  if (path === '/chat') {
+    const messages = state.chatMessages || [];
+    return { messages: clone(messages) };
+  }
+
+  if (path === '/chat/patient' && method === 'POST') {
+    state.chatMessages = state.chatMessages || [];
+    state.chatMessages.push({
+      message_id: Date.now(),
+      sender: 'patient',
+      receiver: 'doctor',
+      message: body.message,
+      timestamp: new Date().toISOString()
+    });
+    saveDemoState(state);
+    return { message: 'Patient message sent successfully', message_id: Date.now() };
+  }
+
+  if (path === '/chat/doctor' && method === 'POST') {
+    state.chatMessages = state.chatMessages || [];
+    state.chatMessages.push({
+      message_id: Date.now(),
+      sender: 'doctor',
+      receiver: 'patient',
+      message: body.message,
+      timestamp: new Date().toISOString()
+    });
+    saveDemoState(state);
+    return { message: 'Doctor reply sent successfully', message_id: Date.now() };
+  }
+
   if (path === '/dashboard') {
     return {
       stats: {
@@ -733,7 +771,9 @@ async function demoApi(method, endpoint, body = null) {
 async function api(method, endpoint, body = null, isForm = false) {
   if (isDemoMode()) return demoApi(method, endpoint, body);
 
-  const headers = { Authorization: `Bearer ${auth.getToken()}` };
+  const headers = {};
+  const token = auth.getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   if (!isForm) headers['Content-Type'] = 'application/json';
 
   const opts = { method, headers };
@@ -741,11 +781,18 @@ async function api(method, endpoint, body = null, isForm = false) {
 
   try {
     const res = await fetch(API + endpoint, opts);
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.message || 'Request failed');
     return data;
   } catch (err) {
     console.error(`[API] ${method} ${endpoint}:`, err.message);
+    if (
+      err instanceof TypeError ||
+      err.message.includes('fetch') ||
+      err.message.includes('NetworkError')
+    ) {
+      throw new Error('Backend server is not running. Start it on http://localhost:8000 and try again.');
+    }
     throw err;
   }
 }

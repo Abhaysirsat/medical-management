@@ -19,6 +19,7 @@
       <a href="dashboard.html" class="nav-link active"><span class="nav-icon">🏠</span> Dashboard</a>
       <a href="doctors.html" class="nav-link"><span class="nav-icon">👨‍⚕️</span> Find Doctors</a>
       <a href="appointments.html" class="nav-link"><span class="nav-icon">📅</span> Appointments</a>
+      <a href="chat.html" class="nav-link"><span class="nav-icon">💬</span> Chat</a>
       <div class="nav-group-label">Health</div>
       <a href="medical-records.html" class="nav-link"><span class="nav-icon">📁</span> Medical Records</a>
       <a href="prescriptions.html" class="nav-link"><span class="nav-icon">💊</span> Prescriptions</a>
@@ -87,6 +88,13 @@
           <div class="stat-info">
             <div class="stat-val" id="stat-bills">—</div>
             <div class="stat-lbl">Pending Bills</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon si-blue">❤️</div>
+          <div class="stat-info">
+            <div class="stat-val" id="stat-health-risk">—</div>
+            <div class="stat-lbl">Health Risk</div>
           </div>
         </div>
       </div>
@@ -187,20 +195,39 @@
 <script>
   function logout() { auth.clear(); window.location.href = 'index.html'; }
 
+  function toNumber(value) {
+    const n = Number(String(value || '').replace(/[^\d.]/g, ''));
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function calculateRisk(summary) {
+    const bpTop = toNumber((summary?.blood_pressure || '').split('/')[0]);
+    const sugar = toNumber(summary?.blood_sugar);
+    const hr = toNumber(summary?.heart_rate);
+    let score = 0;
+    if (bpTop !== null && bpTop >= 130) score += 1;
+    if (sugar !== null && sugar >= 110) score += 1;
+    if (hr !== null && (hr < 60 || hr > 100)) score += 1;
+    if (score >= 2) return 'High';
+    if (score === 1) return 'Medium';
+    return 'Low';
+  }
+
   // GET /api/dashboard  →  { stats, upcoming_appointments, active_prescriptions, recent_labs, health_summary }
   async function loadDashboard() {
     try {
       const data = await GET('/dashboard');
-      document.getElementById('stat-appts').textContent = data.stats.upcoming_appointments ?? 0;
-      document.getElementById('stat-rx').textContent = data.stats.active_prescriptions ?? 0;
-      document.getElementById('stat-labs').textContent = data.stats.lab_reports ?? 0;
-      document.getElementById('stat-bills').textContent = data.stats.pending_bills ?? 0;
+      const stats = data?.stats || {};
+      document.getElementById('stat-appts').textContent = stats.upcoming_appointments ?? 0;
+      document.getElementById('stat-rx').textContent = stats.active_prescriptions ?? 0;
+      document.getElementById('stat-labs').textContent = stats.lab_reports ?? 0;
+      document.getElementById('stat-bills').textContent = stats.pending_bills ?? 0;
       const hours = new Date().getHours();
       const greeting = hours < 12 ? 'Good morning' : hours < 18 ? 'Good afternoon' : 'Good evening';
-      const apptCount = data.stats.upcoming_appointments ?? 0;
+      const apptCount = stats.upcoming_appointments ?? 0;
       document.getElementById('welcome-banner').innerHTML = `<span>👋</span><div><strong>${greeting}!</strong> You have <strong>${apptCount} upcoming appointment${apptCount === 1 ? '' : 's'}</strong> on your schedule.</div>`;
 
-      if (data.health_summary) {
+      if (data?.health_summary) {
         const hs = data.health_summary;
         document.getElementById('bp-val').textContent = hs.blood_pressure || '—';
         document.getElementById('bs-val').textContent = hs.blood_sugar || '—';
@@ -208,9 +235,12 @@
         document.getElementById('blood-grp').textContent = hs.blood_group || '—';
         document.getElementById('weight').textContent = hs.weight || '—';
         document.getElementById('height').textContent = hs.height || '—';
+        document.getElementById('stat-health-risk').textContent = calculateRisk(hs);
+      } else {
+        document.getElementById('stat-health-risk').textContent = 'Low';
       }
 
-      if (data.upcoming_appointments?.length) {
+      if (data?.upcoming_appointments?.length) {
         document.getElementById('upcoming-appts').innerHTML = data.upcoming_appointments.slice(0, 3).map(a => `
           <div class="appt-card" style="margin-bottom:10px;">
             <div class="appt-date-block">
@@ -226,7 +256,7 @@
           </div>`).join('');
       }
 
-      if (data.active_prescriptions?.length) {
+      if (data?.active_prescriptions?.length) {
         document.getElementById('active-rx').innerHTML = data.active_prescriptions.slice(0, 3).map(rx => `
           <div class="rx-card" style="padding:14px;margin-bottom:10px;">
             <div class="fw-700">${rx.medicines?.[0]?.name || 'Prescription'}</div>
@@ -234,7 +264,7 @@
           </div>`).join('');
       }
 
-      if (data.recent_labs?.length) {
+      if (data?.recent_labs?.length) {
         document.getElementById('recent-labs').innerHTML = data.recent_labs.slice(0, 3).map(l => `
           <div class="flex justify-between items-center" style="padding:10px 0;border-bottom:1px solid var(--border);">
             <div><div class="fw-600">${l.test_name}</div><div class="text-xs text-muted">${fmtDate(l.date)}</div></div>
@@ -244,6 +274,7 @@
 
     } catch (err) {
       console.error('Dashboard load failed:', err.message);
+      document.getElementById('stat-health-risk').textContent = '—';
     }
   }
 

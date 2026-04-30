@@ -98,29 +98,29 @@
         </div>
       </div>
       <form id="bookForm">
-        <input type="hidden" id="book-doctor-id" />
+        <input type="hidden" id="book-doctor-id" name="doctor_id" />
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Appointment Date</label>
-            <input type="date" class="form-control" id="book-date" required />
+            <input type="date" class="form-control" id="book-date" name="date" required />
           </div>
           <div class="form-group">
             <label class="form-label">Time Slot</label>
-            <select class="form-control" id="book-time" required>
+            <select class="form-control" id="book-time" name="time" required>
               <option value="">Select date first</option>
             </select>
           </div>
         </div>
         <div class="form-group">
           <label class="form-label">Consultation Type</label>
-          <select class="form-control" id="book-type">
+          <select class="form-control" id="book-type" name="type">
             <option value="in-clinic">In-Clinic</option>
             <option value="online">Online / Telemedicine</option>
           </select>
         </div>
         <div class="form-group">
           <label class="form-label">Reason for Visit</label>
-          <textarea class="form-control" id="book-reason" placeholder="Briefly describe your symptoms or reason…" required></textarea>
+          <textarea class="form-control" id="book-reason" name="reason" placeholder="Briefly describe your symptoms or reason…" required></textarea>
         </div>
       </form>
     </div>
@@ -152,6 +152,40 @@
   function logout() { auth.clear(); window.location.href = 'index.html'; }
 
   let currentDoctor = null;
+  const fallbackDoctors = demoDefaults.doctors;
+
+  function renderDoctors(doctors) {
+    document.getElementById('result-count').textContent = doctors.length;
+
+    if (!doctors.length) {
+      document.getElementById('doctorsGrid').innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">🔍</div><h3>No doctors found</h3><p>Try adjusting your filters</p></div>';
+      return;
+    }
+
+    document.getElementById('doctorsGrid').innerHTML = doctors.map(d => `
+      <div class="doctor-card">
+        <div class="dc-head">
+          <div class="dc-avatar">👨‍⚕️</div>
+          <div>
+            <div class="dc-name">${d.name}</div>
+            <div class="dc-spec">${d.specialty}</div>
+            <div class="dc-exp">${d.experience || ''} years experience</div>
+            <div class="dc-rating">${'★'.repeat(Math.round(d.rating || 4))}${'☆'.repeat(5 - Math.round(d.rating || 4))} ${d.rating || '4.0'}</div>
+          </div>
+        </div>
+        <div class="dc-tags">
+          ${(d.tags || [d.specialty]).map(t => `<span class="dc-tag">${t}</span>`).join('')}
+        </div>
+        <div class="dc-footer">
+          <div class="dc-fee">₹${d.fee || '—'} <span>/ session</span></div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-secondary btn-sm" onclick="viewDoctor(${d.id})">View</button>
+            <button class="btn btn-primary btn-sm" onclick="openBooking(${JSON.stringify(d).replace(/"/g,'&quot;')})">Book</button>
+          </div>
+        </div>
+        <div class="dc-avail" style="margin-top:10px;">✅ Available: ${d.availability || 'Mon–Fri'}</div>
+      </div>`).join('');
+  }
 
   // GET /api/doctors/specialties
   async function loadSpecialties() {
@@ -163,7 +197,15 @@
         opt.value = s.id || s.name; opt.textContent = s.name;
         sel.appendChild(opt);
       });
-    } catch (e) {}
+    } catch (e) {
+      const sel = document.getElementById('specialtyFilter');
+      [...new Set(fallbackDoctors.map((doctor) => doctor.specialty))].forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+    }
   }
 
   // GET /api/doctors?search=&specialty=&location=&sort=
@@ -178,39 +220,17 @@
     try {
       const params = new URLSearchParams({ search, specialty, location, sort }).toString();
       const data = await GET(`/doctors?${params}`);
-      const doctors = Array.isArray(data) ? data : data.doctors || [];
-      document.getElementById('result-count').textContent = doctors.length;
-
-      if (!doctors.length) {
-        document.getElementById('doctorsGrid').innerHTML = '<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">🔍</div><h3>No doctors found</h3><p>Try adjusting your filters</p></div>';
-        return;
-      }
-
-      document.getElementById('doctorsGrid').innerHTML = doctors.map(d => `
-        <div class="doctor-card">
-          <div class="dc-head">
-            <div class="dc-avatar">👨‍⚕️</div>
-            <div>
-              <div class="dc-name">${d.name}</div>
-              <div class="dc-spec">${d.specialty}</div>
-              <div class="dc-exp">${d.experience || ''} years experience</div>
-              <div class="dc-rating">${'★'.repeat(Math.round(d.rating || 4))}${'☆'.repeat(5 - Math.round(d.rating || 4))} ${d.rating || '4.0'}</div>
-            </div>
-          </div>
-          <div class="dc-tags">
-            ${(d.tags || [d.specialty]).map(t => `<span class="dc-tag">${t}</span>`).join('')}
-          </div>
-          <div class="dc-footer">
-            <div class="dc-fee">₹${d.fee || '—'} <span>/ session</span></div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn btn-secondary btn-sm" onclick="viewDoctor(${d.id})">View</button>
-              <button class="btn btn-primary btn-sm" onclick="openBooking(${JSON.stringify(d).replace(/"/g,'&quot;')})">Book</button>
-            </div>
-          </div>
-          <div class="dc-avail" style="margin-top:10px;">✅ Available: ${d.availability || 'Mon–Fri'}</div>
-        </div>`).join('');
+      renderDoctors(Array.isArray(data) ? data : data.doctors || []);
     } catch (err) {
-      document.getElementById('doctorsGrid').innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-icon">⚠️</div><h3>Failed to load doctors</h3><p>${err.message}</p></div>`;
+      const filteredFallback = fallbackDoctors.filter((doctor) => {
+        const q = search.toLowerCase();
+        const matchesSearch = !q || doctor.name.toLowerCase().includes(q) || doctor.specialty.toLowerCase().includes(q);
+        const matchesSpecialty = !specialty || doctor.specialty === specialty || String(doctor.id) === specialty;
+        const matchesLocation = !location || doctor.location === location;
+        return matchesSearch && matchesSpecialty && matchesLocation;
+      });
+      renderDoctors(filteredFallback);
+      toast('Doctor API unavailable. Showing saved doctors for booking.', 'warning');
     }
   }
 
@@ -243,17 +263,22 @@
 
   // POST /api/appointments
   async function submitBooking() {
+    const form = document.getElementById('bookForm');
+    const formData = new FormData(form);
     const payload = {
-      doctor_id: document.getElementById('book-doctor-id').value,
-      date: document.getElementById('book-date').value,
-      time: document.getElementById('book-time').value,
-      type: document.getElementById('book-type').value,
-      reason: document.getElementById('book-reason').value
+      doctor_id: Number(formData.get('doctor_id')) || null,
+      doctor_name: currentDoctor?.name || document.getElementById('book-doctor-name').textContent,
+      specialty: currentDoctor?.specialty || document.getElementById('book-doctor-spec').textContent,
+      date: formData.get('date'),
+      time: formData.get('time'),
+      type: formData.get('type'),
+      reason: formData.get('reason').trim()
     };
     if (!payload.date || !payload.time || !payload.reason) { toast('Please fill all fields', 'error'); return; }
     try {
       await POST('/appointments', payload);
       closeModal('bookModal');
+      form.reset();
       toast('Appointment booked successfully!', 'success');
     } catch (err) { toast(err.message || 'Booking failed', 'error'); }
   }
@@ -282,7 +307,28 @@
         </div>`;
       document.getElementById('modal-book-btn').onclick = () => { closeModal('doctorModal'); openBooking(d); };
     } catch (err) {
-      document.getElementById('doctorDetailBody').innerHTML = `<p class="text-danger">Failed to load doctor details: ${err.message}</p>`;
+      const d = fallbackDoctors.find((doctor) => doctor.id === Number(id));
+      if (!d) {
+        document.getElementById('doctorDetailBody').innerHTML = `<p class="text-danger">Failed to load doctor details: ${err.message}</p>`;
+        return;
+      }
+      document.getElementById('doctorDetailBody').innerHTML = `
+        <div style="display:flex;gap:20px;align-items:flex-start;margin-bottom:20px;">
+          <div class="dc-avatar" style="width:80px;height:80px;font-size:36px;flex-shrink:0;">👨‍⚕️</div>
+          <div>
+            <h2 style="font-size:20px;font-weight:800;">${d.name}</h2>
+            <div class="text-primary fw-600" style="margin:4px 0;">${d.specialty}</div>
+            <div class="text-muted text-sm">${d.experience} years experience · License: ${d.license_no || 'N/A'}</div>
+            <div style="margin-top:8px;">${'★'.repeat(Math.round(d.rating || 4))} ${d.rating} (${d.reviews || 0} reviews)</div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <p class="text-light" style="margin-bottom:16px;">${d.bio || 'No bio available.'}</p>
+        <div class="form-row">
+          <div><div class="fw-700 mb-2">Consultation Fee</div><div class="text-primary fw-700" style="font-size:20px;">₹${d.fee}</div></div>
+          <div><div class="fw-700 mb-2">Availability</div><div class="text-sm">${d.availability || 'Mon–Fri, 9AM–5PM'}</div></div>
+        </div>`;
+      document.getElementById('modal-book-btn').onclick = () => { closeModal('doctorModal'); openBooking(d); };
     }
   }
 
